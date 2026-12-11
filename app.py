@@ -8,7 +8,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 
-USERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "users.json")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+USERS_FILE = os.path.join(BASE_DIR, "users.json")
 
 
 def load_users():
@@ -16,7 +17,8 @@ def load_users():
         return {}
     try:
         with open(USERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
     except Exception:
         return {}
 
@@ -26,29 +28,39 @@ def save_users(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-# Foydalanuvchilar bazasi (server qayta ishga tushganda users.json dan yuklanadi)
 USERS = load_users()
 
-# Xotirada umumiy/ommaviy muloqot holati
 # SESSIONS[token] = {"username": str, "phone": str, "seen": float}
 SESSIONS = {}
-# MESSAGES = [{"id": str, "sender": str, "type": "text"|"audio"|"video"|"screen", "text": str, "ts": float}]
 MESSAGES = []
-# SIGNALS = [{"id": str, "from": str, "sender": str, "to": str|None, "kind": str, "data": dict, "ts": float}]
 SIGNALS = []
+
+
+def purge_user_sessions(username: str):
+    """Bir xil username ga tegishli barcha eski sessiya va signallarni o'chiradi."""
+    old_tokens = [t for t, s in SESSIONS.items() if s.get("username") == username]
+    for t in old_tokens:
+        del SESSIONS[t]
+    if old_tokens:
+        old_set = set(old_tokens)
+        SIGNALS[:] = [
+            s for s in SIGNALS
+            if s.get("from") not in old_set and s.get("to") not in old_set
+        ]
 
 
 def cleanup():
     now = time.time()
-    dead = [t for t, s in SESSIONS.items() if now - s["seen"] > 20]
+    dead = [t for t, s in SESSIONS.items() if now - s["seen"] > 10]
     for t in dead:
         del SESSIONS[t]
-    SIGNALS[:] = [s for s in SIGNALS if now - s["ts"] < 30]
+        SIGNALS[:] = [s for s in SIGNALS if s.get("from") != t and s.get("to") != t]
+    SIGNALS[:] = [s for s in SIGNALS if now - s["ts"] < 25]
     if len(MESSAGES) > 200:
         del MESSAGES[:-200]
 
 
-def auth_session():
+def get_session():
     cleanup()
     token = (request.headers.get("X-Session-Token") or "").strip()
     if not token and request.is_json:
@@ -64,25 +76,25 @@ def auth_session():
 
 @app.route("/")
 def home():
-    return send_from_directory(".", "index.html")
+    return send_from_directory(BASE_DIR, "index.html")
 
 
 @app.route("/api/register", methods=["POST"])
 def register():
+    cleanup()
     body = request.get_json(silent=True) or {}
     username = (body.get("username") or "").strip().lower()
     password = body.get("password") or ""
     phone = (body.get("phone") or "").strip()
 
     if not username or not password or not phone:
-        return jsonify({"error": "Username, parol va telefon raqamni kiriting."}), 400
+        return jsonify({"error": "Username, parol va telefon raqamni to'liq kiriting."}), 400
 
-    # Avval bor-yo'qligini tekshirish (username yoki telefon raqam bo'yicha)
     if username in USERS:
         return jsonify({"error": "Bu username avval yaratilgan. Qayta yaratilmaydi."}), 409
 
-    for u_name, u_info in USERS.items():
-        if u_info.get("phone") == phone:
+    for _, info in USERS.items():
+        if info.get("phone") == phone:
             return jsonify({"error": "Bu telefon raqam avval ro'yxatdan o'tgan. Qayta yaratilmaydi."}), 409
 
     USERS[username] = {
@@ -93,12 +105,13 @@ def register():
     }
     save_users(USERS)
 
+    purge_user_sessions(username)
     token = secrets.token_hex(12)
     SESSIONS[token] = {"username": username, "phone": phone, "seen": time.time()}
     MESSAGES.append({
         "id": secrets.token_hex(6),
         "sender": "Tizim",
-        "type": "system",
+        "kind": "system",
         "text": f"{username} umumiy muloqotga qo'shildi.",
         "ts": time.time(),
     })
@@ -107,6 +120,7 @@ def register():
 
 @app.route("/api/login", methods=["POST"])
 def login():
+    cleanup()
     body = request.get_json(silent=True) or {}
     username = (body.get("username") or "").strip().lower()
     password = body.get("password") or ""
@@ -118,27 +132,38 @@ def login():
     if phone and user.get("phone") != phone:
         return jsonify({"error": "Telefon raqam mos kelmadi."}), 401
 
+    purge_user_sessions(username)
     token = secrets.token_hex(12)
     SESSIONS[token] = {"username": username, "phone": user["phone"], "seen": time.time()}
     return jsonify({"ok": True, "token": token, "username": username, "phone": user["phone"]})
 
 
+@app.route("/api/logout", methods=["POST"])
+def logout():
+    body = request.get_json(silent=True) or {}
+    token = (request.headers.get("X-Session-Token") or body.get("token") or "").strip()
+    if token in SESSIONS:
+        del SESSIONS[token]
+    SIGNALS[:] = [s for s in SIGNALS if s.get("from") != token and s.get("to") != token]
+    return jsonify({"ok": True})
+
+
 @app.route("/api/public/chat", methods=["POST"])
 def public_chat():
-    token, sess = auth_session()
+    token, sess = get_session()
     if not sess:
         return jsonify({"error": "Sessiya topilmadi."}), 401
 
     body = request.get_json(silent=True) or {}
     text = (body.get("text") or "").strip()
-    kind = (body.get("type") or "text").strip()
+    kind = (body.get("kind") or "text").strip()
     if not text:
         return jsonify({"error": "Xabar bo'sh bo'lmasin."}), 400
 
     msg = {
         "id": secrets.token_hex(6),
         "sender": sess["username"],
-        "type": kind,
+        "kind": kind,
         "text": text[:2000],
         "ts": time.time(),
     }
@@ -148,7 +173,7 @@ def public_chat():
 
 @app.route("/api/public/signal", methods=["POST"])
 def public_signal():
-    token, sess = auth_session()
+    token, sess = get_session()
     if not sess:
         return jsonify({"error": "Sessiya topilmadi."}), 401
 
@@ -157,7 +182,7 @@ def public_signal():
         "id": secrets.token_hex(6),
         "from": token,
         "sender": sess["username"],
-        "to": body.get("to"),  # None bo'lsa barcha faol ishtirokchilarga ommaviy
+        "to": body.get("to"),
         "kind": body.get("kind") or "",
         "data": body.get("data") or {},
         "ts": time.time(),
@@ -168,12 +193,20 @@ def public_signal():
 
 @app.route("/api/public/poll")
 def public_poll():
-    token, sess = auth_session()
+    token, sess = get_session()
     if not sess:
         return jsonify({"active": False}), 401
 
     since = float(request.args.get("since") or 0)
-    online = [{"id": t, "username": s["username"]} for t, s in SESSIONS.items()]
+
+    # Har bir username faqat 1 marta chiqishi uchun eng so'nggi sessiyani olamiz
+    unique_users = {}
+    for t, s in SESSIONS.items():
+        uname = s["username"]
+        if uname not in unique_users or s["seen"] > unique_users[uname]["seen"]:
+            unique_users[uname] = {"id": t, "username": uname, "seen": s["seen"]}
+
+    online = [{"id": v["id"], "username": v["username"]} for v in unique_users.values()]
     msgs = [m for m in MESSAGES if m["ts"] > since]
     sigs = [
         s for s in SIGNALS
@@ -182,6 +215,7 @@ def public_poll():
     return jsonify({
         "active": True,
         "my_id": token,
+        "my_username": sess["username"],
         "online": online,
         "messages": msgs,
         "signals": sigs,
