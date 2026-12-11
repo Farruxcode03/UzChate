@@ -1,226 +1,193 @@
+import json
 import os
 import secrets
 import time
-from flask import Flask, jsonify, render_template, request
-from flask_cors import CORS
+from flask import Flask, jsonify, request, send_from_directory
+from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
-CORS(app)
 
-ROOMS = {}
-MAX_PARTICIPANTS = 6
-ROOM_TTL_SECONDS = 6 * 3600
+USERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "users.json")
 
 
-def cleanup_rooms():
+def load_users():
+    if not os.path.exists(USERS_FILE):
+        return {}
+    try:
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_users(data):
+    with open(USERS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+# Foydalanuvchilar bazasi (server qayta ishga tushganda users.json dan yuklanadi)
+USERS = load_users()
+
+# Xotirada umumiy/ommaviy muloqot holati
+# SESSIONS[token] = {"username": str, "phone": str, "seen": float}
+SESSIONS = {}
+# MESSAGES = [{"id": str, "sender": str, "type": "text"|"audio"|"video"|"screen", "text": str, "ts": float}]
+MESSAGES = []
+# SIGNALS = [{"id": str, "from": str, "sender": str, "to": str|None, "kind": str, "data": dict, "ts": float}]
+SIGNALS = []
+
+
+def cleanup():
     now = time.time()
-    expired = [code for code, r in ROOMS.items() if now - r["created_at"] > ROOM_TTL_SECONDS]
-    for code in expired:
-        del ROOMS[code]
+    dead = [t for t, s in SESSIONS.items() if now - s["seen"] > 20]
+    for t in dead:
+        del SESSIONS[t]
+    SIGNALS[:] = [s for s in SIGNALS if now - s["ts"] < 30]
+    if len(MESSAGES) > 200:
+        del MESSAGES[:-200]
 
 
-def get_room(code: str, create_if_missing: bool = False):
-    cleanup_rooms()
-    norm = (code or "").strip().upper()
-    if not norm:
-        return "", None
-    if norm in ROOMS:
-        return norm, ROOMS[norm]
-    if create_if_missing:
-        ROOMS[norm] = {
-            "code": norm,
-            "created_at": time.time(),
-            "participants": {},  # peer_id -> {"name": str, "hand": bool, "joined_at": float}
-            "messages": [],      # [{"id": str, "sender": str, "peer_id": str, "text": str, "ts": float}]
-            "signals": [],       # [{"id": str, "from": str, "to": str|None, "type": str, "payload": dict, "ts": float}]
-        }
-        return norm, ROOMS[norm]
-    return norm, None
+def auth_session():
+    cleanup()
+    token = (request.headers.get("X-Session-Token") or "").strip()
+    if not token and request.is_json:
+        token = ((request.get_json(silent=True) or {}).get("token") or "").strip()
+    if not token:
+        token = (request.args.get("token") or "").strip()
+    sess = SESSIONS.get(token)
+    if not sess:
+        return None, None
+    sess["seen"] = time.time()
+    return token, sess
 
 
 @app.route("/")
-def index():
-    return render_template("index.html")
+def home():
+    return send_from_directory(".", "index.html")
 
 
-@app.route("/api/room/join", methods=["POST"])
-def join_room():
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
-    name = (data.get("name") or "").strip() or "Ishtirokchi"
-    create = bool(data.get("create", False))
+@app.route("/api/register", methods=["POST"])
+def register():
+    body = request.get_json(silent=True) or {}
+    username = (body.get("username") or "").strip().lower()
+    password = body.get("password") or ""
+    phone = (body.get("phone") or "").strip()
 
-    if not code:
-        return jsonify({"error": "Xona kodini kiriting."}), 400
+    if not username or not password or not phone:
+        return jsonify({"error": "Username, parol va telefon raqamni kiriting."}), 400
 
-    norm, room = get_room(code, create_if_missing=create)
-    if room is None:
-        return jsonify({"error": "Xona topilmadi. 'Yangi konferensiya' tugmasini bosing yoki kodni tekshiring."}), 404
+    # Avval bor-yo'qligini tekshirish (username yoki telefon raqam bo'yicha)
+    if username in USERS:
+        return jsonify({"error": "Bu username avval yaratilgan. Qayta yaratilmaydi."}), 409
 
-    if len(room["participants"]) >= MAX_PARTICIPANTS:
-        return jsonify({"error": f"Xona to'la (maksimum {MAX_PARTICIPANTS} kishi)."}), 409
+    for u_name, u_info in USERS.items():
+        if u_info.get("phone") == phone:
+            return jsonify({"error": "Bu telefon raqam avval ro'yxatdan o'tgan. Qayta yaratilmaydi."}), 409
 
-    peer_id = secrets.token_hex(6)
-    room["participants"][peer_id] = {
-        "name": name,
-        "hand": False,
-        "joined_at": time.time(),
+    USERS[username] = {
+        "username": username,
+        "password_hash": generate_password_hash(password),
+        "phone": phone,
+        "created_at": time.time(),
     }
+    save_users(USERS)
 
-    # Boshqalarga yangi ishtirokchi kirganini bildirish
-    room["signals"].append({
+    token = secrets.token_hex(12)
+    SESSIONS[token] = {"username": username, "phone": phone, "seen": time.time()}
+    MESSAGES.append({
         "id": secrets.token_hex(6),
-        "from": peer_id,
-        "to": None,
-        "type": "peer-joined",
-        "payload": {"name": name},
+        "sender": "Tizim",
+        "type": "system",
+        "text": f"{username} umumiy muloqotga qo'shildi.",
         "ts": time.time(),
     })
-
-    peers = [
-        {"peer_id": pid, "name": p["name"], "hand": p["hand"]}
-        for pid, p in room["participants"].items()
-        if pid != peer_id
-    ]
-
-    return jsonify({
-        "code": norm,
-        "peer_id": peer_id,
-        "name": name,
-        "peers": peers,
-        "messages": room["messages"][-50:],
-    })
+    return jsonify({"ok": True, "token": token, "username": username, "phone": phone})
 
 
-@app.route("/api/room/leave", methods=["POST"])
-def leave_room():
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
-    peer_id = (data.get("peer_id") or "").strip()
+@app.route("/api/login", methods=["POST"])
+def login():
+    body = request.get_json(silent=True) or {}
+    username = (body.get("username") or "").strip().lower()
+    password = body.get("password") or ""
+    phone = (body.get("phone") or "").strip()
 
-    norm, room = get_room(code, create_if_missing=False)
-    if room and peer_id in room["participants"]:
-        del room["participants"][peer_id]
-        room["signals"].append({
-            "id": secrets.token_hex(6),
-            "from": peer_id,
-            "to": None,
-            "type": "peer-left",
-            "payload": {},
-            "ts": time.time(),
-        })
-        if not room["participants"]:
-            ROOMS.pop(norm, None)
+    user = USERS.get(username)
+    if not user or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Username yoki parol noto'g'ri."}), 401
+    if phone and user.get("phone") != phone:
+        return jsonify({"error": "Telefon raqam mos kelmadi."}), 401
 
-    return jsonify({"ok": True})
+    token = secrets.token_hex(12)
+    SESSIONS[token] = {"username": username, "phone": user["phone"], "seen": time.time()}
+    return jsonify({"ok": True, "token": token, "username": username, "phone": user["phone"]})
 
 
-@app.route("/api/room/hand", methods=["POST"])
-def toggle_hand():
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
-    peer_id = (data.get("peer_id") or "").strip()
-    hand = bool(data.get("hand", False))
+@app.route("/api/public/chat", methods=["POST"])
+def public_chat():
+    token, sess = auth_session()
+    if not sess:
+        return jsonify({"error": "Sessiya topilmadi."}), 401
 
-    _, room = get_room(code, create_if_missing=False)
-    if not room or peer_id not in room["participants"]:
-        return jsonify({"error": "Xona faol emas."}), 404
-
-    room["participants"][peer_id]["hand"] = hand
-    room["signals"].append({
-        "id": secrets.token_hex(6),
-        "from": peer_id,
-        "to": None,
-        "type": "hand-state",
-        "payload": {"hand": hand, "name": room["participants"][peer_id]["name"]},
-        "ts": time.time(),
-    })
-    return jsonify({"ok": True, "hand": hand})
-
-
-@app.route("/api/room/chat", methods=["POST"])
-def send_chat():
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
-    peer_id = (data.get("peer_id") or "").strip()
-    text = (data.get("text") or "").strip()
-
+    body = request.get_json(silent=True) or {}
+    text = (body.get("text") or "").strip()
+    kind = (body.get("type") or "text").strip()
     if not text:
         return jsonify({"error": "Xabar bo'sh bo'lmasin."}), 400
 
-    _, room = get_room(code, create_if_missing=False)
-    if not room or peer_id not in room["participants"]:
-        return jsonify({"error": "Xona topilmadi."}), 404
-
     msg = {
         "id": secrets.token_hex(6),
-        "sender": room["participants"][peer_id]["name"],
-        "peer_id": peer_id,
+        "sender": sess["username"],
+        "type": kind,
         "text": text[:2000],
         "ts": time.time(),
     }
-    room["messages"].append(msg)
+    MESSAGES.append(msg)
     return jsonify({"ok": True, "message": msg})
 
 
-@app.route("/api/room/signal", methods=["POST"])
-def post_signal():
-    data = request.get_json(silent=True) or {}
-    code = (data.get("code") or "").strip().upper()
-    sender_id = (data.get("from") or "").strip()
-    target_id = data.get("to")
-    sig_type = (data.get("type") or "").strip()
-    payload = data.get("payload") or {}
+@app.route("/api/public/signal", methods=["POST"])
+def public_signal():
+    token, sess = auth_session()
+    if not sess:
+        return jsonify({"error": "Sessiya topilmadi."}), 401
 
-    _, room = get_room(code, create_if_missing=False)
-    if not room or sender_id not in room["participants"]:
-        return jsonify({"error": "Xona faol emas."}), 404
-
-    room["signals"].append({
+    body = request.get_json(silent=True) or {}
+    sig = {
         "id": secrets.token_hex(6),
-        "from": sender_id,
-        "to": target_id,
-        "type": sig_type,
-        "payload": payload,
+        "from": token,
+        "sender": sess["username"],
+        "to": body.get("to"),  # None bo'lsa barcha faol ishtirokchilarga ommaviy
+        "kind": body.get("kind") or "",
+        "data": body.get("data") or {},
         "ts": time.time(),
-    })
+    }
+    SIGNALS.append(sig)
     return jsonify({"ok": True})
 
 
-@app.route("/api/room/poll")
-def poll_room():
-    code = (request.args.get("code") or "").strip().upper()
-    peer_id = (request.args.get("peer_id") or "").strip()
-    since_ts = float(request.args.get("since") or 0)
+@app.route("/api/public/poll")
+def public_poll():
+    token, sess = auth_session()
+    if not sess:
+        return jsonify({"active": False}), 401
 
-    _, room = get_room(code, create_if_missing=False)
-    if not room or peer_id not in room["participants"]:
-        return jsonify({"active": False, "peers": [], "messages": [], "signals": [], "now": time.time()})
-
-    peers = [
-        {"peer_id": pid, "name": p["name"], "hand": p["hand"]}
-        for pid, p in room["participants"].items()
-        if pid != peer_id
+    since = float(request.args.get("since") or 0)
+    online = [{"id": t, "username": s["username"]} for t, s in SESSIONS.items()]
+    msgs = [m for m in MESSAGES if m["ts"] > since]
+    sigs = [
+        s for s in SIGNALS
+        if s["ts"] > since and s["from"] != token and (s["to"] is None or s["to"] == token)
     ]
-    new_messages = [m for m in room["messages"] if m["ts"] > since_ts]
-    new_signals = [
-        s for s in room["signals"]
-        if s["ts"] > since_ts and s["from"] != peer_id and (s["to"] is None or s["to"] == peer_id)
-    ]
-
-    cutoff = time.time() - 120
-    room["signals"] = [s for s in room["signals"] if s["ts"] > cutoff]
-
     return jsonify({
         "active": True,
-        "peers": peers,
-        "messages": new_messages,
-        "signals": new_signals,
+        "my_id": token,
+        "online": online,
+        "messages": msgs,
+        "signals": sigs,
         "now": time.time(),
     })
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
