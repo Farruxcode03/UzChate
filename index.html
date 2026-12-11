@@ -6,32 +6,33 @@
   <title>UzChat — Ommaviy Muloqot</title>
   <style>
     body { margin: 0; font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; }
-    .auth-box { max-width: 380px; margin: 60px auto; background: #1e293b; padding: 24px; border-radius: 12px; border: 1px solid #334155; }
+    .auth-box { max-width: 390px; margin: 56px auto; background: #1e293b; padding: 24px; border-radius: 12px; border: 1px solid #334155; }
     .auth-box h2 { margin: 0 0 8px; }
-    .auth-box p { margin: 0 0 14px; color: #94a3b8; font-size: 14px; }
+    .auth-box p { margin: 0 0 14px; color: #94a3b8; font-size: 14px; line-height: 1.4; }
     input, button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 8px; border: 1px solid #475569; box-sizing: border-box; font-size: 14px; }
     input { background: #0f172a; color: #fff; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: bold; }
     button:hover { background: #1d4ed8; }
     .btn-sec { background: #334155; }
     .btn-sec:hover { background: #475569; }
+    .btn-out { background: #dc2626 !important; }
     .err { color: #f87171; margin-top: 10px; font-size: 13px; min-height: 18px; }
 
-    #main { display: none; padding: 14px; max-width: 1200px; margin: auto; }
+    #main { display: none; padding: 14px; max-width: 1220px; margin: auto; }
     .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #1e293b; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
     .layout { display: grid; grid-template-columns: 1fr 340px; gap: 12px; }
     @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } }
 
     .media-card { background: #1e293b; padding: 12px; border-radius: 10px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-    .slot { background: #020617; border: 1px solid #334155; border-radius: 8px; overflow: hidden; position: relative; min-height: 170px; }
-    .slot video { width: 100%; height: 170px; object-fit: cover; display: block; }
-    .lbl { position: absolute; bottom: 6px; left: 6px; background: rgba(15,23,42,.8); padding: 3px 8px; border-radius: 5px; font-size: 12px; }
+    .slot { background: #020617; border: 1px solid #334155; border-radius: 8px; overflow: hidden; position: relative; min-height: 175px; }
+    .slot video { width: 100%; height: 175px; object-fit: cover; display: block; }
+    .lbl { position: absolute; bottom: 6px; left: 6px; background: rgba(15,23,42,.82); padding: 3px 8px; border-radius: 5px; font-size: 12px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .controls button { width: auto; margin-top: 0; padding: 8px 12px; }
     .off { background: #dc2626 !important; }
 
-    .chat-card { background: #1e293b; padding: 12px; border-radius: 10px; display: flex; flex-direction: column; height: 460px; }
+    .chat-card { background: #1e293b; padding: 12px; border-radius: 10px; display: flex; flex-direction: column; height: 470px; }
     .msgs { flex: 1; overflow-y: auto; background: #0f172a; padding: 8px; border-radius: 8px; margin-bottom: 8px; }
     .m { margin-bottom: 7px; font-size: 14px; word-break: break-word; }
     .m b { color: #60a5fa; }
@@ -43,7 +44,7 @@
 <body>
   <div id="auth" class="auth-box">
     <h2>UzChat</h2>
-    <p>Boshida username, parol va telefon raqam kiriting. Yangi bo'lsa yaratiladi; avval bor bo'lsa qayta yaratilmaydi.</p>
+    <p>Username, parol va telefon raqam kiriting. Yangi bo'lsa yaratiladi; avval bor bo'lsa qayta yaratilmaydi.</p>
     <input id="uInp" placeholder="Username" autocomplete="username" />
     <input id="pInp" type="password" placeholder="Parol" autocomplete="new-password" />
     <input id="phInp" placeholder="Telefon raqam (+998...)" autocomplete="tel" />
@@ -55,7 +56,10 @@
   <div id="main">
     <div class="top">
       <div id="meInfo"></div>
-      <div id="onlineInfo" style="color:#94a3b8;font-size:13px;"></div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div id="onlineInfo" style="color:#94a3b8;font-size:13px;"></div>
+        <button id="outBtn" class="btn-out" style="width:auto;margin-top:0;padding:7px 12px;">Chiqish</button>
+      </div>
     </div>
 
     <div class="layout">
@@ -89,7 +93,7 @@
     const rtcCfg = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     let token = "", myId = "", myName = "", since = 0, pollTimer = null;
     let stream = null, screenStream = null, micOn = true, camOn = true;
-    const pcs = new Map(); // peerId -> RTCPeerConnection
+    const pcs = new Map();
     const seenMsgs = new Set();
 
     async function api(url, body) {
@@ -118,7 +122,7 @@
     }
 
     function ensureSlot(peerId, uname) {
-      if (peerId === myId) return;
+      if (!peerId || peerId === myId) return;
       let slot = document.getElementById("slot-" + peerId);
       if (!slot) {
         slot = document.createElement("div");
@@ -148,11 +152,41 @@
       if (pc) { pc.close(); pcs.delete(peerId); }
     }
 
-    async function ensureLocalStream() {
-      if (stream) return stream;
+    function clearDuplicateUsernameSlots(onlineList) {
+      const validPeerIds = new Set(onlineList.filter(x => x.id !== myId).map(x => x.id));
+      for (const el of Array.from(document.querySelectorAll('[id^="slot-"]'))) {
+        const id = el.id.replace("slot-", "");
+        if (id !== "me" && !validPeerIds.has(id)) {
+          removeSlot(id);
+        }
+      }
+    }
+
+    async function ensureLocalStream(forceReset = false) {
+      if (forceReset && stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      if (stream) {
+        const hasLive = stream.getTracks().some(t => t.readyState === "live");
+        if (hasLive) return stream;
+        stream = null;
+      }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        stream.getAudioTracks().forEach(t => t.enabled = micOn);
+        stream.getVideoTracks().forEach(t => t.enabled = camOn);
         meVid.srcObject = stream;
+        for (const pc of pcs.values()) {
+          for (const track of stream.getTracks()) {
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === track.kind);
+            if (sender) {
+              await sender.replaceTrack(track).catch(() => {});
+            } else {
+              pc.addTrack(track, stream);
+            }
+          }
+        }
       } catch (_) {}
       return stream;
     }
@@ -160,12 +194,8 @@
     function getPC(peerId) {
       if (pcs.has(peerId)) return pcs.get(peerId);
       const pc = new RTCPeerConnection(rtcCfg);
-      if (stream) {
-        stream.getTracks().forEach(t => pc.addTrack(t, stream));
-      }
-      if (screenStream) {
-        screenStream.getTracks().forEach(t => pc.addTrack(t, screenStream));
-      }
+      if (stream) stream.getTracks().forEach(t => pc.addTrack(t, stream));
+      if (screenStream) screenStream.getTracks().forEach(t => pc.addTrack(t, screenStream));
       pc.ontrack = ev => {
         const v = document.getElementById("vid-" + peerId);
         if (v && ev.streams[0]) v.srcObject = ev.streams[0];
@@ -204,7 +234,25 @@
       }
     }
 
+    function resetState() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      for (const pc of pcs.values()) pc.close();
+      pcs.clear();
+      document.querySelectorAll('[id^="slot-"]').forEach(el => {
+        if (el.id !== "slot-me") el.remove();
+      });
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      if (screenStream) { screenStream.getTracks().forEach(t => t.stop()); screenStream = null; }
+      meVid.srcObject = null;
+      token = "";
+      myId = "";
+      since = 0;
+      main.style.display = "none";
+      auth.style.display = "block";
+    }
+
     async function startSession(res) {
+      resetState();
       token = res.token;
       myName = res.username;
       auth.style.display = "none";
@@ -212,7 +260,7 @@
       meInfo.textContent = `Foydalanuvchi: ${myName} (${res.phone}) • Rejim: Ommaviy`;
       meLbl.textContent = `${myName} (Siz)`;
 
-      await ensureLocalStream();
+      await ensureLocalStream(true);
       startPoll();
     }
 
@@ -220,18 +268,21 @@
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(async () => {
         try {
+          if (!token) return;
           const r = await fetch(`/api/public/poll?token=${encodeURIComponent(token)}&since=${since}`);
           if (!r.ok) return;
           const d = await r.json();
           myId = d.my_id;
 
+          // Kamera uzilib qayta ulangan holatni avtomatik tiklash
+          if (stream && stream.getVideoTracks().some(t => t.readyState === "ended")) {
+            await ensureLocalStream(true);
+          }
+
           const onlineList = d.online || [];
           onlineInfo.textContent = `Onlayn (${onlineList.length}): ` + onlineList.map(x => x.username).join(", ");
+          clearDuplicateUsernameSlots(onlineList);
 
-          const activeIds = new Set(onlineList.map(x => x.id));
-          for (const existingId of Array.from(pcs.keys())) {
-            if (!activeIds.has(existingId)) removeSlot(existingId);
-          }
           for (const p of onlineList) {
             if (p.id !== myId) ensureSlot(p.id, p.username);
           }
@@ -271,15 +322,27 @@
       }
     };
 
+    outBtn.onclick = async () => {
+      try { await api("/api/logout", { token }); } catch (_) {}
+      resetState();
+    };
+
+    window.addEventListener("pagehide", () => {
+      if (token) {
+        navigator.sendBeacon("/api/logout", new Blob([JSON.stringify({ token })], { type: "application/json" }));
+      }
+    });
+
     pubBtn.onclick = async () => {
-      await ensureLocalStream();
+      await ensureLocalStream(false);
       for (const peerId of Array.from(document.querySelectorAll('[id^="slot-"]')).map(el => el.id.replace("slot-", ""))) {
         if (peerId !== "me") await sendOfferTo(peerId);
       }
-      await api("/api/public/chat", { type: "video", text: "ommaviy video/ovoz efirini boshladi." }).catch(() => {});
+      await api("/api/public/chat", { kind: "video", text: "ommaviy video/ovoz efirini boshladi." }).catch(() => {});
     };
 
-    micBtn.onclick = () => {
+    micBtn.onclick = async () => {
+      await ensureLocalStream(false);
       if (!stream) return;
       micOn = !micOn;
       stream.getAudioTracks().forEach(t => t.enabled = micOn);
@@ -287,7 +350,8 @@
       micBtn.classList.toggle("off", !micOn);
     };
 
-    camBtn.onclick = () => {
+    camBtn.onclick = async () => {
+      await ensureLocalStream(false);
       if (!stream) return;
       camOn = !camOn;
       stream.getVideoTracks().forEach(t => t.enabled = camOn);
@@ -305,7 +369,7 @@
             const sender = pc.getSenders().find(s => s.track && s.track.kind === "video");
             if (sender) await sender.replaceTrack(track);
           }
-          await api("/api/public/chat", { type: "screen", text: "ekranini ommaviy ulashdi." }).catch(() => {});
+          await api("/api/public/chat", { kind: "screen", text: "ekranini ommaviy ulashdi." }).catch(() => {});
           track.onended = async () => {
             if (stream) {
               const camTrack = stream.getVideoTracks()[0];
@@ -328,7 +392,7 @@
       const t = cInp.value.trim();
       if (!t) return;
       cInp.value = "";
-      await api("/api/public/chat", { type: "text", text: t }).catch(() => {});
+      await api("/api/public/chat", { kind: "text", text: t }).catch(() => {});
     };
   </script>
 </body>
