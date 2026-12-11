@@ -3,317 +3,102 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zoom Klon — UzChat Meet</title>
+  <title>UzChat — Ommaviy Muloqot</title>
   <style>
-    :root {
-      --bg: #0b1020;
-      --panel: #131b2e;
-      --tile: #070b14;
-      --accent: #2d8cff;
-      --accent-hover: #1a73e8;
-      --danger: #e53935;
-      --warn: #f59e0b;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --border: #243049;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; }
+    .auth-box { max-width: 380px; margin: 60px auto; background: #1e293b; padding: 24px; border-radius: 12px; border: 1px solid #334155; }
+    .auth-box h2 { margin: 0 0 8px; }
+    .auth-box p { margin: 0 0 14px; color: #94a3b8; font-size: 14px; }
+    input, button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 8px; border: 1px solid #475569; box-sizing: border-box; font-size: 14px; }
+    input { background: #0f172a; color: #fff; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1d4ed8; }
+    .btn-sec { background: #334155; }
+    .btn-sec:hover { background: #475569; }
+    .err { color: #f87171; margin-top: 10px; font-size: 13px; min-height: 18px; }
 
-    .topbar {
-      height: 52px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 0 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 10px; }
-    .pill { background: rgba(45,140,255,.18); color: #7cc0ff; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; }
+    #main { display: none; padding: 14px; max-width: 1200px; margin: auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #1e293b; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
+    .layout { display: grid; grid-template-columns: 1fr 340px; gap: 12px; }
+    @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } }
 
-    /* Lobby */
-    .lobby {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .card h1 { font-size: 1.3rem; }
-    .card p { color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
-    input {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--tile);
-      color: var(--text);
-      font-size: 0.92rem;
-    }
-    .row { display: flex; gap: 10px; }
-    button {
-      border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      cursor: pointer;
-      transition: 0.15s;
-    }
-    .btn-primary { background: var(--accent); color: #fff; flex: 1; }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-ghost { background: #1e293b; color: var(--text); flex: 1; }
-    .btn-ghost:hover { background: #293548; }
-    .err { color: #fca5a5; font-size: 0.84rem; min-height: 18px; }
+    .media-card { background: #1e293b; padding: 12px; border-radius: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .slot { background: #020617; border: 1px solid #334155; border-radius: 8px; overflow: hidden; position: relative; min-height: 170px; }
+    .slot video { width: 100%; height: 170px; object-fit: cover; display: block; }
+    .lbl { position: absolute; bottom: 6px; left: 6px; background: rgba(15,23,42,.8); padding: 3px 8px; border-radius: 5px; font-size: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .controls button { width: auto; margin-top: 0; padding: 8px 12px; }
+    .off { background: #dc2626 !important; }
 
-    /* Meeting Stage */
-    .meeting {
-      flex: 1;
-      display: none;
-      flex-direction: column;
-      height: calc(100vh - 52px);
-    }
-    .workspace {
-      flex: 1;
-      display: flex;
-      overflow: hidden;
-    }
-    .grid-area {
-      flex: 1;
-      padding: 14px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 12px;
-      align-content: center;
-      overflow-y: auto;
-    }
-    .tile {
-      position: relative;
-      background: var(--tile);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      aspect-ratio: 16 / 9;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .tile video { width: 100%; height: 100%; object-fit: cover; }
-    .tag {
-      position: absolute;
-      bottom: 8px;
-      left: 8px;
-      background: rgba(11, 16, 32, 0.82);
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .hand-badge {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: var(--warn);
-      color: #000;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      display: none;
-    }
-    .hand-badge.on { display: block; }
-
-    /* Sidebar (Participants + Chat) */
-    .sidebar {
-      width: 330px;
-      background: var(--panel);
-      border-left: 1px solid var(--border);
-      display: none;
-      flex-direction: column;
-    }
-    .sidebar.open { display: flex; }
-    @media (max-width: 820px) {
-      .sidebar { position: fixed; right: 0; top: 52px; bottom: 64px; z-index: 20; width: 100%; max-width: 340px; }
-    }
-    .tabs { display: flex; border-bottom: 1px solid var(--border); }
-    .tab-btn {
-      flex: 1;
-      background: transparent;
-      color: var(--muted);
-      border-radius: 0;
-      padding: 11px;
-      border-bottom: 2px solid transparent;
-    }
-    .tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
-    .tab-body { flex: 1; display: flex; flex-direction: column; padding: 12px; overflow: hidden; }
-    .people-list { list-style: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-    .person-item {
-      background: var(--tile);
-      border: 1px solid var(--border);
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      display: flex;
-      justify-content: space-between;
-    }
-    .chat-box { flex: 1; display: flex; flex-direction: column; overflow: hidden; display: none; }
-    .chat-box.active { display: flex; }
-    .chat-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-    .msg { background: var(--tile); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.86rem; }
-    .msg.mine { border-color: var(--accent); background: rgba(45,140,255,.14); }
-    .msg-who { font-size: 0.74rem; color: var(--muted); margin-bottom: 2px; }
-    .chat-form { display: flex; gap: 6px; }
-
-    /* Bottom Zoom Dock */
-    .dock {
-      height: 64px;
-      background: var(--panel);
-      border-top: 1px solid var(--border);
-      padding: 0 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .dock-group { display: flex; gap: 8px; flex-wrap: wrap; }
-    .dock-btn { background: #1e293b; color: var(--text); padding: 9px 12px; }
-    .dock-btn.off { background: #7f1d1d; color: #fecaca; }
-    .dock-btn.active { background: var(--accent); color: #fff; }
-    .btn-leave { background: var(--danger); color: #fff; padding: 9px 16px; }
+    .chat-card { background: #1e293b; padding: 12px; border-radius: 10px; display: flex; flex-direction: column; height: 460px; }
+    .msgs { flex: 1; overflow-y: auto; background: #0f172a; padding: 8px; border-radius: 8px; margin-bottom: 8px; }
+    .m { margin-bottom: 7px; font-size: 14px; word-break: break-word; }
+    .m b { color: #60a5fa; }
+    .form { display: flex; gap: 6px; }
+    .form input { margin-top: 0; flex: 1; }
+    .form button { width: auto; margin-top: 0; }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="brand">
-      <span>Zoom Klon</span>
-      <span id="codePill" class="pill">UzChat Meet</span>
-    </div>
-    <div id="countLabel" style="font-size:0.84rem;color:var(--muted);">Tayyor</div>
+  <div id="auth" class="auth-box">
+    <h2>UzChat</h2>
+    <p>Boshida username, parol va telefon raqam kiriting. Yangi bo'lsa yaratiladi; avval bor bo'lsa qayta yaratilmaydi.</p>
+    <input id="uInp" placeholder="Username" autocomplete="username" />
+    <input id="pInp" type="password" placeholder="Parol" autocomplete="new-password" />
+    <input id="phInp" placeholder="Telefon raqam (+998...)" autocomplete="tel" />
+    <button id="regBtn">Yaratish va kirish</button>
+    <button id="logBtn" class="btn-sec">Avvalgi hisob bilan kirish</button>
+    <div id="authErr" class="err"></div>
   </div>
 
-  <div id="lobby" class="lobby">
-    <div class="card">
-      <h1>Video Konferensiya</h1>
-      <p>Xona kodini kiriting yoki yangi uchrashuv yarating. Bir nechta ishtirokchi video, audio, ekran ulashish va chat orqali bog'lanishi mumkin.</p>
-      <div>
-        <label for="nameInput">Ismingiz</label>
-        <input id="nameInput" type="text" placeholder="Masalan: Farrux" maxlength="30" />
-      </div>
-      <div>
-        <label for="codeInput">Uchrashuv kodi</label>
-        <input id="codeInput" type="text" placeholder="Masalan: MEET101" maxlength="16" style="text-transform:uppercase;" />
-      </div>
-      <div class="row">
-        <button id="createBtn" class="btn-primary" type="button">Yangi konferensiya</button>
-        <button id="joinBtn" class="btn-ghost" type="button">Kirish</button>
-      </div>
-      <div id="errBox" class="err"></div>
-    </div>
-  </div>
-
-  <div id="meeting" class="meeting">
-    <div class="workspace">
-      <div id="videoGrid" class="grid-area">
-        <div class="tile" id="tile-local">
-          <video id="localVideo" autoplay playsinline muted></video>
-          <div id="localHand" class="hand-badge">Qo'l ko'tarilgan</div>
-          <div id="localTag" class="tag">Siz</div>
-        </div>
-      </div>
-
-      <aside id="sidebar" class="sidebar open">
-        <div class="tabs">
-          <button id="tabPeople" class="tab-btn active" type="button">Ishtirokchilar</button>
-          <button id="tabChat" class="tab-btn" type="button">Chat</button>
-        </div>
-
-        <div id="peoplePane" class="tab-body">
-          <ul id="peopleList" class="people-list"></ul>
-        </div>
-
-        <div id="chatPane" class="tab-body chat-box">
-          <div id="chatMsgs" class="chat-msgs"></div>
-          <form id="chatForm" class="chat-form">
-            <input id="chatInput" type="text" placeholder="Xabar yozing..." autocomplete="off" />
-            <button class="btn-primary" type="submit" style="flex:0 0 auto;">Yuborish</button>
-          </form>
-        </div>
-      </aside>
+  <div id="main">
+    <div class="top">
+      <div id="meInfo"></div>
+      <div id="onlineInfo" style="color:#94a3b8;font-size:13px;"></div>
     </div>
 
-    <div class="dock">
-      <div class="dock-group">
-        <button id="micBtn" class="dock-btn" type="button">Mikrofon</button>
-        <button id="camBtn" class="dock-btn" type="button">Kamera</button>
-        <button id="shareBtn" class="dock-btn" type="button">Ekran ulashish</button>
-        <button id="handBtn" class="dock-btn" type="button">Qo'l ko'tarish</button>
+    <div class="layout">
+      <div class="media-card">
+        <div id="grid" class="grid">
+          <div class="slot" id="slot-me">
+            <video id="meVid" autoplay playsinline muted></video>
+            <div class="lbl" id="meLbl">Siz</div>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="pubBtn">Ommaviy video/ovozni ulashish</button>
+          <button id="micBtn">Mikrofon: Yoniq</button>
+          <button id="camBtn">Kamera: Yoniq</button>
+          <button id="scrBtn">Ekran (ommaviy)</button>
+        </div>
       </div>
-      <div class="dock-group">
-        <button id="panelBtn" class="dock-btn active" type="button">Panel</button>
-        <button id="leaveBtn" class="btn-leave" type="button">Chiqish</button>
+
+      <div class="chat-card">
+        <div style="font-weight:bold;margin-bottom:8px;">Umumiy ommaviy chat</div>
+        <div id="msgs" class="msgs"></div>
+        <form id="cForm" class="form">
+          <input id="cInp" placeholder="Hamma ko'radigan xabar..." autocomplete="off" />
+          <button type="submit">Yuborish</button>
+        </form>
       </div>
     </div>
   </div>
 
   <script>
-    const RTC_CONFIG = {
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-    };
+    const rtcCfg = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+    let token = "", myId = "", myName = "", since = 0, pollTimer = null;
+    let stream = null, screenStream = null, micOn = true, camOn = true;
+    const pcs = new Map(); // peerId -> RTCPeerConnection
+    const seenMsgs = new Set();
 
-    const state = {
-      code: "",
-      peerId: "",
-      name: "",
-      hand: false,
-      micOn: true,
-      camOn: true,
-      screenStream: null,
-      localStream: null,
-      peers: new Map(),       // peer_id -> { name, hand }
-      connections: new Map(), // peer_id -> RTCPeerConnection
-      sinceTs: 0,
-      pollId: null,
-      seenMsgIds: new Set()
-    };
-
-    const lobbyEl = document.getElementById("lobby");
-    const meetingEl = document.getElementById("meeting");
-    const errBox = document.getElementById("errBox");
-    const codePill = document.getElementById("codePill");
-    const countLabel = document.getElementById("countLabel");
-    const localVideo = document.getElementById("localVideo");
-    const localTag = document.getElementById("localTag");
-    const localHand = document.getElementById("localHand");
-    const videoGrid = document.getElementById("videoGrid");
-    const peopleList = document.getElementById("peopleList");
-    const chatMsgs = document.getElementById("chatMsgs");
-    const sidebarEl = document.getElementById("sidebar");
-
-    async function postJson(url, payload) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Xatolik");
-      return data;
+    async function api(url, body) {
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers["X-Session-Token"] = token;
+      const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Xatolik");
+      return j;
     }
 
     function esc(s) {
@@ -322,346 +107,229 @@
       }[m]));
     }
 
-    async function enterMeeting(create) {
-      errBox.textContent = "";
-      const name = document.getElementById("nameInput").value.trim() || "Ishtirokchi";
-      const code = document.getElementById("codeInput").value.trim().toUpperCase();
-      if (!code) {
-        errBox.textContent = "Xona kodini kiriting.";
-        return;
-      }
+    function addMsg(m) {
+      if (seenMsgs.has(m.id)) return;
+      seenMsgs.add(m.id);
+      const d = document.createElement("div");
+      d.className = "m";
+      d.innerHTML = `<b>${esc(m.sender)}:</b> ${esc(m.text)}`;
+      msgs.appendChild(d);
+      msgs.scrollTop = msgs.scrollHeight;
+    }
 
+    function ensureSlot(peerId, uname) {
+      if (peerId === myId) return;
+      let slot = document.getElementById("slot-" + peerId);
+      if (!slot) {
+        slot = document.createElement("div");
+        slot.className = "slot";
+        slot.id = "slot-" + peerId;
+        const v = document.createElement("video");
+        v.id = "vid-" + peerId;
+        v.autoplay = true;
+        v.playsInline = true;
+        const l = document.createElement("div");
+        l.className = "lbl";
+        l.id = "lbl-" + peerId;
+        l.textContent = uname || "Ishtirokchi";
+        slot.appendChild(v);
+        slot.appendChild(l);
+        grid.appendChild(slot);
+      } else if (uname) {
+        const l = document.getElementById("lbl-" + peerId);
+        if (l) l.textContent = uname;
+      }
+    }
+
+    function removeSlot(peerId) {
+      const slot = document.getElementById("slot-" + peerId);
+      if (slot) slot.remove();
+      const pc = pcs.get(peerId);
+      if (pc) { pc.close(); pcs.delete(peerId); }
+    }
+
+    async function ensureLocalStream() {
+      if (stream) return stream;
       try {
-        const data = await postJson("/api/room/join", { code, name, create });
-        state.code = data.code;
-        state.peerId = data.peer_id;
-        state.name = data.name;
-        state.sinceTs = 0;
-
-        codePill.textContent = `Xona: ${state.code}`;
-        localTag.textContent = `${state.name} (Siz)`;
-
-        lobbyEl.style.display = "none";
-        meetingEl.style.display = "flex";
-
-        await setupMedia();
-        (data.messages || []).forEach(appendMessage);
-
-        for (const p of (data.peers || [])) {
-          state.peers.set(p.peer_id, { name: p.name, hand: !!p.hand });
-          ensurePeerTile(p.peer_id, p.name, !!p.hand);
-          await createOfferTo(p.peer_id);
-        }
-        renderPeople();
-        startPoll();
-      } catch (e) {
-        errBox.textContent = e.message;
-      }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        meVid.srcObject = stream;
+      } catch (_) {}
+      return stream;
     }
 
-    async function setupMedia() {
-      try {
-        state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        localVideo.srcObject = state.localStream;
-      } catch (e) {
-        console.warn("Kamera/mikrofon ulanmadi:", e);
+    function getPC(peerId) {
+      if (pcs.has(peerId)) return pcs.get(peerId);
+      const pc = new RTCPeerConnection(rtcCfg);
+      if (stream) {
+        stream.getTracks().forEach(t => pc.addTrack(t, stream));
       }
-    }
-
-    function ensurePeerTile(peerId, name, hand) {
-      let tile = document.getElementById(`tile-${peerId}`);
-      if (!tile) {
-        tile = document.createElement("div");
-        tile.className = "tile";
-        tile.id = `tile-${peerId}`;
-
-        const vid = document.createElement("video");
-        vid.id = `vid-${peerId}`;
-        vid.autoplay = true;
-        vid.playsInline = true;
-
-        const hBadge = document.createElement("div");
-        hBadge.className = "hand-badge" + (hand ? " on" : "");
-        hBadge.id = `hand-${peerId}`;
-        hBadge.textContent = "Qo'l ko'tarilgan";
-
-        const tag = document.createElement("div");
-        tag.className = "tag";
-        tag.id = `tag-${peerId}`;
-        tag.textContent = name;
-
-        tile.appendChild(vid);
-        tile.appendChild(hBadge);
-        tile.appendChild(tag);
-        videoGrid.appendChild(tile);
-      } else {
-        const tag = document.getElementById(`tag-${peerId}`);
-        if (tag) tag.textContent = name;
-        const hBadge = document.getElementById(`hand-${peerId}`);
-        if (hBadge) hBadge.classList.toggle("on", !!hand);
+      if (screenStream) {
+        screenStream.getTracks().forEach(t => pc.addTrack(t, screenStream));
       }
-    }
-
-    function removePeerTile(peerId) {
-      const tile = document.getElementById(`tile-${peerId}`);
-      if (tile) tile.remove();
-      const pc = state.connections.get(peerId);
-      if (pc) {
-        pc.close();
-        state.connections.delete(peerId);
-      }
-      state.peers.delete(peerId);
-      renderPeople();
-    }
-
-    function renderPeople() {
-      const total = state.peers.size + 1;
-      countLabel.textContent = `${total} ishtirokchi`;
-      peopleList.innerHTML = "";
-
-      const meLi = document.createElement("li");
-      meLi.className = "person-item";
-      meLi.innerHTML = `<span>${esc(state.name)} (Siz)</span><span>${state.hand ? "✋" : ""}</span>`;
-      peopleList.appendChild(meLi);
-
-      for (const [, p] of state.peers.entries()) {
-        const li = document.createElement("li");
-        li.className = "person-item";
-        li.innerHTML = `<span>${esc(p.name)}</span><span>${p.hand ? "✋" : ""}</span>`;
-        peopleList.appendChild(li);
-      }
-    }
-
-    function getOrCreatePC(peerId) {
-      if (state.connections.has(peerId)) return state.connections.get(peerId);
-      const pc = new RTCPeerConnection(RTC_CONFIG);
-
-      if (state.localStream) {
-        state.localStream.getTracks().forEach(track => pc.addTrack(track, state.localStream));
-      }
-
-      pc.ontrack = (ev) => {
-        const vid = document.getElementById(`vid-${peerId}`);
-        if (vid && ev.streams && ev.streams[0]) {
-          vid.srcObject = ev.streams[0];
-        }
+      pc.ontrack = ev => {
+        const v = document.getElementById("vid-" + peerId);
+        if (v && ev.streams[0]) v.srcObject = ev.streams[0];
       };
-
-      pc.onicecandidate = (ev) => {
+      pc.onicecandidate = ev => {
         if (ev.candidate) {
-          postJson("/api/room/signal", {
-            code: state.code,
-            from: state.peerId,
-            to: peerId,
-            type: "ice",
-            payload: { candidate: ev.candidate }
-          }).catch(() => {});
+          api("/api/public/signal", { to: peerId, kind: "ice", data: ev.candidate }).catch(() => {});
         }
       };
-
-      state.connections.set(peerId, pc);
+      pcs.set(peerId, pc);
       return pc;
     }
 
-    async function createOfferTo(peerId) {
-      const pc = getOrCreatePC(peerId);
+    async function sendOfferTo(peerId) {
+      const pc = getPC(peerId);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await postJson("/api/room/signal", {
-        code: state.code,
-        from: state.peerId,
-        to: peerId,
-        type: "offer",
-        payload: { sdp: pc.localDescription }
-      });
+      await api("/api/public/signal", { to: peerId, kind: "offer", data: pc.localDescription });
     }
 
-    async function onSignal(sig) {
-      const fromId = sig.from;
-      if (!fromId || fromId === state.peerId) return;
+    async function handleSignal(s) {
+      const fromId = s.from;
+      if (!fromId || fromId === myId) return;
+      ensureSlot(fromId, s.sender);
+      const pc = getPC(fromId);
 
-      if (sig.type === "peer-joined") {
-        const pName = (sig.payload && sig.payload.name) || "Ishtirokchi";
-        state.peers.set(fromId, { name: pName, hand: false });
-        ensurePeerTile(fromId, pName, false);
-        renderPeople();
-      } else if (sig.type === "peer-left") {
-        removePeerTile(fromId);
-      } else if (sig.type === "hand-state") {
-        const prev = state.peers.get(fromId) || { name: (sig.payload && sig.payload.name) || "Ishtirokchi", hand: false };
-        prev.hand = !!(sig.payload && sig.payload.hand);
-        state.peers.set(fromId, prev);
-        ensurePeerTile(fromId, prev.name, prev.hand);
-        renderPeople();
-      } else if (sig.type === "offer") {
-        const existing = state.peers.get(fromId) || { name: "Ishtirokchi", hand: false };
-        ensurePeerTile(fromId, existing.name, existing.hand);
-        const pc = getOrCreatePC(fromId);
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.payload.sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await postJson("/api/room/signal", {
-          code: state.code,
-          from: state.peerId,
-          to: fromId,
-          type: "answer",
-          payload: { sdp: pc.localDescription }
-        });
-      } else if (sig.type === "answer") {
-        const pc = state.connections.get(fromId);
-        if (pc) await pc.setRemoteDescription(new RTCSessionDescription(sig.payload.sdp));
-      } else if (sig.type === "ice" && sig.payload && sig.payload.candidate) {
-        const pc = getOrCreatePC(fromId);
-        try { await pc.addIceCandidate(new RTCIceCandidate(sig.payload.candidate)); } catch (_) {}
+      if (s.kind === "offer") {
+        await pc.setRemoteDescription(new RTCSessionDescription(s.data));
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await api("/api/public/signal", { to: fromId, kind: "answer", data: pc.localDescription });
+      } else if (s.kind === "answer") {
+        await pc.setRemoteDescription(new RTCSessionDescription(s.data));
+      } else if (s.kind === "ice" && s.data) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(s.data)); } catch (_) {}
       }
     }
 
-    function appendMessage(m) {
-      if (state.seenMsgIds.has(m.id)) return;
-      state.seenMsgIds.add(m.id);
-      const div = document.createElement("div");
-      div.className = "msg" + (m.peer_id === state.peerId ? " mine" : "");
-      div.innerHTML = `<div class="msg-who">${esc(m.sender)}</div><div>${esc(m.text)}</div>`;
-      chatMsgs.appendChild(div);
-      chatMsgs.scrollTop = chatMsgs.scrollHeight;
+    async function startSession(res) {
+      token = res.token;
+      myName = res.username;
+      auth.style.display = "none";
+      main.style.display = "block";
+      meInfo.textContent = `Foydalanuvchi: ${myName} (${res.phone}) • Rejim: Ommaviy`;
+      meLbl.textContent = `${myName} (Siz)`;
+
+      await ensureLocalStream();
+      startPoll();
     }
 
     function startPoll() {
-      stopPoll();
-      state.pollId = setInterval(async () => {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
         try {
-          const url = `/api/room/poll?code=${encodeURIComponent(state.code)}&peer_id=${encodeURIComponent(state.peerId)}&since=${state.sinceTs}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (!data.active) return;
+          const r = await fetch(`/api/public/poll?token=${encodeURIComponent(token)}&since=${since}`);
+          if (!r.ok) return;
+          const d = await r.json();
+          myId = d.my_id;
 
-          const activeIds = new Set((data.peers || []).map(p => p.peer_id));
-          for (const existingId of Array.from(state.peers.keys())) {
-            if (!activeIds.has(existingId)) removePeerTile(existingId);
-          }
-          for (const p of (data.peers || [])) {
-            state.peers.set(p.peer_id, { name: p.name, hand: !!p.hand });
-            ensurePeerTile(p.peer_id, p.name, !!p.hand);
-          }
-          renderPeople();
+          const onlineList = d.online || [];
+          onlineInfo.textContent = `Onlayn (${onlineList.length}): ` + onlineList.map(x => x.username).join(", ");
 
-          (data.messages || []).forEach(appendMessage);
-          for (const s of (data.signals || [])) {
-            await onSignal(s);
+          const activeIds = new Set(onlineList.map(x => x.id));
+          for (const existingId of Array.from(pcs.keys())) {
+            if (!activeIds.has(existingId)) removeSlot(existingId);
           }
-          if (data.now) state.sinceTs = data.now;
+          for (const p of onlineList) {
+            if (p.id !== myId) ensureSlot(p.id, p.username);
+          }
+
+          for (const m of (d.messages || [])) addMsg(m);
+          for (const s of (d.signals || [])) await handleSignal(s);
+          if (d.now) since = d.now;
         } catch (_) {}
-      }, 1000);
+      }, 1200);
     }
 
-    function stopPoll() {
-      if (state.pollId) { clearInterval(state.pollId); state.pollId = null; }
-    }
-
-    document.getElementById("createBtn").addEventListener("click", () => enterMeeting(true));
-    document.getElementById("joinBtn").addEventListener("click", () => enterMeeting(false));
-
-    document.getElementById("micBtn").addEventListener("click", (e) => {
-      if (!state.localStream) return;
-      state.micOn = !state.micOn;
-      state.localStream.getAudioTracks().forEach(t => t.enabled = state.micOn);
-      e.target.classList.toggle("off", !state.micOn);
-      e.target.textContent = state.micOn ? "Mikrofon" : "Mikrofon o'chiq";
-    });
-
-    document.getElementById("camBtn").addEventListener("click", (e) => {
-      if (!state.localStream) return;
-      state.camOn = !state.camOn;
-      state.localStream.getVideoTracks().forEach(t => t.enabled = state.camOn);
-      e.target.classList.toggle("off", !state.camOn);
-      e.target.textContent = state.camOn ? "Kamera" : "Kamera o'chiq";
-    });
-
-    document.getElementById("shareBtn").addEventListener("click", async (e) => {
+    regBtn.onclick = async () => {
+      authErr.textContent = "";
       try {
-        if (!state.screenStream) {
-          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-          state.screenStream = stream;
-          const screenTrack = stream.getVideoTracks()[0];
-          for (const pc of state.connections.values()) {
-            const sender = pc.getSenders().find(s => s.track && s.track.kind === "video");
-            if (sender) await sender.replaceTrack(screenTrack);
-          }
-          localVideo.srcObject = stream;
-          e.target.classList.add("active");
-          e.target.textContent = "Ulashishni yopish";
+        const res = await api("/api/register", {
+          username: uInp.value.trim(),
+          password: pInp.value,
+          phone: phInp.value.trim()
+        });
+        await startSession(res);
+      } catch (e) {
+        authErr.textContent = e.message;
+      }
+    };
 
-          screenTrack.onended = async () => {
-            const camTrack = state.localStream ? state.localStream.getVideoTracks()[0] : null;
-            for (const pc of state.connections.values()) {
-              const sender = pc.getSenders().find(s => s.track && s.track.kind === "video");
-              if (sender && camTrack) await sender.replaceTrack(camTrack);
+    logBtn.onclick = async () => {
+      authErr.textContent = "";
+      try {
+        const res = await api("/api/login", {
+          username: uInp.value.trim(),
+          password: pInp.value,
+          phone: phInp.value.trim()
+        });
+        await startSession(res);
+      } catch (e) {
+        authErr.textContent = e.message;
+      }
+    };
+
+    pubBtn.onclick = async () => {
+      await ensureLocalStream();
+      for (const peerId of Array.from(document.querySelectorAll('[id^="slot-"]')).map(el => el.id.replace("slot-", ""))) {
+        if (peerId !== "me") await sendOfferTo(peerId);
+      }
+      await api("/api/public/chat", { type: "video", text: "ommaviy video/ovoz efirini boshladi." }).catch(() => {});
+    };
+
+    micBtn.onclick = () => {
+      if (!stream) return;
+      micOn = !micOn;
+      stream.getAudioTracks().forEach(t => t.enabled = micOn);
+      micBtn.textContent = `Mikrofon: ${micOn ? "Yoniq" : "O'chiq"}`;
+      micBtn.classList.toggle("off", !micOn);
+    };
+
+    camBtn.onclick = () => {
+      if (!stream) return;
+      camOn = !camOn;
+      stream.getVideoTracks().forEach(t => t.enabled = camOn);
+      camBtn.textContent = `Kamera: ${camOn ? "Yoniq" : "O'chiq"}`;
+      camBtn.classList.toggle("off", !camOn);
+    };
+
+    scrBtn.onclick = async () => {
+      try {
+        if (!screenStream) {
+          screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+          const track = screenStream.getVideoTracks()[0];
+          meVid.srcObject = screenStream;
+          for (const pc of pcs.values()) {
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === "video");
+            if (sender) await sender.replaceTrack(track);
+          }
+          await api("/api/public/chat", { type: "screen", text: "ekranini ommaviy ulashdi." }).catch(() => {});
+          track.onended = async () => {
+            if (stream) {
+              const camTrack = stream.getVideoTracks()[0];
+              for (const pc of pcs.values()) {
+                const sender = pc.getSenders().find(s => s.track && s.track.kind === "video");
+                if (sender && camTrack) await sender.replaceTrack(camTrack);
+              }
+              meVid.srcObject = stream;
             }
-            localVideo.srcObject = state.localStream;
-            state.screenStream = null;
-            e.target.classList.remove("active");
-            e.target.textContent = "Ekran ulashish";
+            screenStream = null;
           };
         } else {
-          state.screenStream.getTracks().forEach(t => t.stop());
+          screenStream.getTracks().forEach(t => t.stop());
         }
       } catch (_) {}
-    });
+    };
 
-    document.getElementById("handBtn").addEventListener("click", async (e) => {
-      state.hand = !state.hand;
-      localHand.classList.toggle("on", state.hand);
-      e.target.classList.toggle("active", state.hand);
-      renderPeople();
-      await postJson("/api/room/hand", { code: state.code, peer_id: state.peerId, hand: state.hand }).catch(() => {});
-    });
-
-    document.getElementById("panelBtn").addEventListener("click", (e) => {
-      sidebarEl.classList.toggle("open");
-      e.target.classList.toggle("active", sidebarEl.classList.contains("open"));
-    });
-
-    document.getElementById("tabPeople").addEventListener("click", () => {
-      document.getElementById("tabPeople").classList.add("active");
-      document.getElementById("tabChat").classList.remove("active");
-      document.getElementById("peoplePane").style.display = "flex";
-      document.getElementById("chatPane").classList.remove("active");
-    });
-
-    document.getElementById("tabChat").addEventListener("click", () => {
-      document.getElementById("tabChat").classList.add("active");
-      document.getElementById("tabPeople").classList.remove("active");
-      document.getElementById("peoplePane").style.display = "none";
-      document.getElementById("chatPane").classList.add("active");
-    });
-
-    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+    cForm.onsubmit = async e => {
       e.preventDefault();
-      const inp = document.getElementById("chatInput");
-      const text = inp.value.trim();
-      if (!text) return;
-      inp.value = "";
-      try {
-        const r = await postJson("/api/room/chat", { code: state.code, peer_id: state.peerId, text });
-        if (r.message) appendMessage(r.message);
-      } catch (_) {}
-    });
-
-    document.getElementById("leaveBtn").addEventListener("click", async () => {
-      stopPoll();
-      await postJson("/api/room/leave", { code: state.code, peer_id: state.peerId }).catch(() => {});
-      for (const pc of state.connections.values()) pc.close();
-      state.connections.clear();
-      state.peers.clear();
-      if (state.localStream) { state.localStream.getTracks().forEach(t => t.stop()); state.localStream = null; }
-      if (state.screenStream) { state.screenStream.getTracks().forEach(t => t.stop()); state.screenStream = null; }
-      document.querySelectorAll('[id^="tile-"]').forEach(el => { if (el.id !== "tile-local") el.remove(); });
-      chatMsgs.innerHTML = "";
-      state.seenMsgIds.clear();
-      meetingEl.style.display = "none";
-      lobbyEl.style.display = "flex";
-      countLabel.textContent = "Tayyor";
-    });
+      const t = cInp.value.trim();
+      if (!t) return;
+      cInp.value = "";
+      await api("/api/public/chat", { type: "text", text: t }).catch(() => {});
+    };
   </script>
 </body>
 </html>
