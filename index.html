@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UzChat — Muloqot va Nazorat Platformasi</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --panel-2: #192440;
+      --text: #eef2ff;
+      --muted: #9aa7c7;
+      --accent: #3b82f6;
+      --accent-2: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    .container { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .stat-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .stat-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    input, select, button, textarea {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 9px 12px; font-size: 14px;
+    }
+    input, select, textarea { width: 100%; }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); }
+    .btn-success { background: var(--accent-2); border-color: var(--accent-2); color: #052e16; }
+    .btn-danger { background: var(--danger); border-color: var(--danger); }
+    .btn-warn { background: var(--warn); border-color: var(--warn); color: #1f1300; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none !important; }
+    #map { width: 100%; height: 340px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    .chat-box { height: 240px; overflow-y: auto; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { background: rgba(255,255,255,0.04); padding: 8px 10px; border-radius: 9px; }
+    .msg-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; white-space: nowrap; }
+    video { width: 100%; max-height: 240px; background: #000; border-radius: 10px; border: 1px solid var(--border); }
+    label.field { display: block; margin-bottom: 10px; }
+    label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="card row" style="justify-content: space-between;">
+    <div>
+      <h2>UzChat</h2>
+      <div class="muted" id="sessionInfo">Kirish kutilmoqda...</div>
+    </div>
+    <div class="row">
+      <span id="roleBadge" class="badge badge-warn">Mehmon</span>
+      <button id="logoutBtn" class="btn-danger hidden" onclick="logout()">Chiqish</button>
+    </div>
+  </div>
+
+  <!-- 1-KIRISH: SUPER ADMIN (BIRINCHI KIRUVCHI) -->
+  <div id="superAdminAuthCard" class="card hidden">
+    <h3>Super Admin birinchi kirish (1-Admin)</h3>
+    <p class="muted" style="margin: 6px 0 12px;">Tizimda hali Super Admin yo‘q. Birinchi kirgan shaxs faqat Ism va Parol bilan Super Admin bo‘ladi.</p>
+    <div class="grid-2">
+      <label class="field"><span>Ism</span><input id="saName" placeholder="Masalan: Farrux" /></label>
+      <label class="field"><span>Parol</span><input id="saPass" type="password" placeholder="Parol kiriting" /></label>
+    </div>
+    <button class="btn-primary" onclick="registerSuperAdmin()">Super Admin sifatida kirish</button>
+  </div>
+
+  <!-- FOYDALANUVCHI ONBOARDING -->
+  <div id="userOnboardingCard" class="card hidden">
+    <h3>Foydalanuvchi ro‘yxatdan o‘tishi va tasdiqlash</h3>
+    <p class="muted" style="margin: 6px 0 12px;">Avval Gmail yoki Telegram (@FarruxCodeWorkbot) orqali OTP kodni tasdiqlang, so‘ng Username, telefon va rozilikni kiriting.</p>
+
+    <div class="grid-2">
+      <div>
+        <label class="field"><span>Tasdiqlash usuli</span>
+          <select id="otpChannel">
+            <option value="gmail">Gmail orqali kod</option>
+            <option value="telegram">Telegram (@FarruxCodeWorkbot) orqali kod</option>
+          </select>
+        </label>
+        <label class="field"><span>Gmail manzili</span>
+          <input id="uGmail" type="email" placeholder="name@gmail.com" />
+        </label>
+        <div class="row" style="margin-bottom: 10px;">
+          <button class="btn-warn" onclick="sendOtp()">OTP kod yuborish</button>
+          <span id="otpHint" class="muted"></span>
+        </div>
+        <label class="field"><span>OTP kod (6 xonali)</span>
+          <input id="uOtpInput" placeholder="Kodni kiriting" />
+        </label>
+        <button class="btn-success" onclick="verifyOtp()">Kodni tasdiqlash</button>
+      </div>
+
+      <div>
+        <label class="field"><span>Username (xaritada ko‘rinadi)</span>
+          <input id="uUsername" placeholder="Masalan: ali_uz" />
+        </label>
+        <label class="field"><span>Telefon raqami</span>
+          <input id="uPhone" placeholder="+998 90 123 45 67" />
+        </label>
+        <label class="row" style="margin: 10px 0 14px;">
+          <input id="uConsent" type="checkbox" style="width:auto;" />
+          <span class="muted">Roziman: qurilma ma’lumotlarim va ruxsat berganimda GPS koordinatam faqat Super Adminga ko‘rinadi.</span>
+        </label>
+        <button id="joinPlatformBtn" class="btn-primary" disabled onclick="completeUserOnboarding()">Platformaga kirish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ASOSIY ISHCHI MAYDON -->
+  <div id="mainWorkspace" class="hidden">
+    <div id="watchOnlyBanner" class="card hidden" style="border-color: var(--danger);">
+      <strong style="color: #fca5a5;">FAOL REJIM: FAQAT KUZATUVCHI</strong>
+      <p class="muted">Super Admin sizni cheklagan. Xabar yozish, mikrofon/kamera yoki ekran ulashish vaqtincha o‘chirilgan — faqat kuzatishingiz mumkin.</p>
+    </div>
+
+    <div id="adminNoticeBox" class="card hidden" style="border-color: var(--warn);">
+      <strong>Super Admin xabari:</strong>
+      <div id="adminNoticeText" style="margin-top: 6px;"></div>
+    </div>
+
+    <!-- SUPER ADMIN PANEL -->
+    <div id="superAdminPanel" class="card hidden">
+      <h3>Super Admin nazorat markazi</h3>
+      <div class="stats-grid" style="margin-top: 10px;">
+        <div class="stat-box"><div class="muted">Jami userlar</div><div class="stat-val" id="stTotal">0</div></div>
+        <div class="stat-box"><div class="muted">Hozir onlayn</div><div class="stat-val" id="stOnline">0</div></div>
+        <div class="stat-box"><div class="muted">GPS faol</div><div class="stat-val" id="stGps">0</div></div>
+        <div class="stat-box"><div class="muted">Faqat kuzatuvchi</div><div class="stat-val" id="stBlocked">0</div></div>
+        <div class="stat-box"><div class="muted">Guruhlar soni</div><div class="stat-val" id="stGroups">0</div></div>
+      </div>
+
+      <h4 style="margin: 10px 0 6px;">Jonli xarita (faqat rozilik + GPS bergan userlar)</h4>
+      <div id="map"></div>
+
+      <h4 style="margin: 14px 0 6px;">Onlayn foydalanuvchilar ro‘yxati</h4>
+      <div class="table-wrap" style="margin-bottom: 14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Telefon</th>
+              <th>Gmail</th>
+              <th>Qurilma / Brauzer</th>
+              <th>GPS</th>
+              <th>Holat</th>
+              <th>Amallar</th>
+            </tr>
+          </thead>
+          <tbody id="onlineUsersBody"></tbody>
+        </table>
+      </div>
+
+      <h4 style="margin: 10px 0 6px;">Barcha foydalanuvchilar ma’lumotlari</h4>
+      <div class="table-wrap" style="margin-bottom: 14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Telefon</th>
+              <th>Gmail</th>
+              <th>Tasdiq</th>
+              <th>Kirish vaqti</th>
+              <th>Qurilma</th>
+              <th>Koordinata</th>
+              <th>Rejim</th>
+              <th>Boshqaruv</th>
+            </tr>
+          </thead>
+          <tbody id="allUsersBody"></tbody>
+        </table>
+      </div>
+
+      <h4>Admin xabar yuborish (omaviy yoki bitta userga)</h4>
+      <div class="grid-2" style="margin-top: 8px;">
+        <select id="adminTargetUser">
+          <option value="ALL">Barcha userlarga (Omaviy)</option>
+        </select>
+        <input id="adminMsgInput" placeholder="Admin xabarini yozing..." />
+      </div>
+      <button class="btn-warn" style="margin-top: 8px;" onclick="sendAdminMessage()">Xabarni yuborish</button>
+    </div>
+
+    <!-- GURUHLAR + EKRAN/KAMERA/MIKROFON -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>Guruhlar (Harf + Raqamli kod)</h3>
+        <div class="row" style="margin-top: 10px;">
+          <input id="newGroupName" placeholder="Yangi guruh nomi..." style="flex:1;" />
+          <button id="createGroupBtn" class="btn-success" onclick="createGroup()">Guruh yaratish</button>
+        </div>
+        <div class="row" style="margin-top: 10px;">
+          <input id="joinGroupCode" placeholder="Guruh kodi (masalan: MC7X9K)" style="flex:1; text-transform: uppercase;" />
+          <button class="btn-primary" onclick="joinGroupByCode()">Kod bilan qo‘shilish</button>
+        </div>
+        <div style="margin-top: 12px;">
+          <label class="field"><span>Faol guruh</span>
+            <select id="activeGroupSelect" onchange="changeActiveGroup(this.value)"></select>
+          </label>
+          <div id="activeGroupInfo" class="muted">Guruh tanlanmagan</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Kamera, Mikrofon va Ekran namoyishi + Yozib olish</h3>
+        <div class="row" style="margin-top: 10px;">
+          <button id="btnScreen" class="btn-primary" onclick="startScreenShare()">Ekran ulashish</button>
+          <button id="btnCam" onclick="startCamera()">Kamera / Mikrofon</button>
+          <button id="btnRec" class="btn-warn" disabled onclick="toggleRecording()">Yozib olishni boshlash</button>
+          <button class="btn-danger" onclick="stopMedia()">To‘xtatish</button>
+        </div>
+        <div id="mediaStatus" class="muted" style="margin: 8px 0;">Media o‘chirilgan</div>
+        <video id="localPreview" autoplay playsinline muted></video>
+        <div id="recordedDownloadArea" style="margin-top: 8px;"></div>
+      </div>
+    </div>
+
+    <!-- UMUMIY CHAT VA GURUH CHATI -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>Umumiy chat</h3>
+        <div id="publicChatBox" class="chat-box"></div>
+        <div class="row">
+          <input id="publicChatInput" placeholder="Umumiy chatga xabar..." style="flex:1;" />
+          <button id="sendPublicBtn" class="btn-primary" onclick="sendChat('public')">Yuborish</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="groupChatTitle">Guruh chati</h3>
+        <div id="groupChatBox" class="chat-box"></div>
+        <div class="row">
+          <input id="groupChatInput" placeholder="Guruh chatiga xabar..." style="flex:1;" />
+          <button id="sendGroupBtn" class="btn-success" onclick="sendChat('group')">Yuborish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const STORE_KEY = 'uzchat_state_v1';
+  const SESSION_KEY = 'uzchat_session_v1';
+  const bc = new BroadcastChannel('uzchat_channel_v1');
+
+  let state = loadState();
+  let session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+  let generatedOtp = null;
+  let otpVerified = false;
+  let gpsWatchId = null;
+  let mediaStream = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let map = null;
+  let markers = {};
+
+  function defaultState() {
+    return {
+      superAdmin: null, // { name, passwordHash, createdAt }
+      users: [],      // { id, username, phone, gmail, channel, verified, consent, device, online, joinedAt, gps, watchOnly, notice }
+      groups: [
+        { id: 'g_default', name: 'Asosiy xona', code: 'UZ100A', members: [] }
+      ],
+      publicMessages: [],
+      groupMessages: {} // { [groupId]: [...] }
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+    } catch {
+      return defaultState();
+    }
+  }
+
+  function saveState(broadcast = true) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    if (broadcast) bc.postMessage({ type: 'SYNC' });
+    render();
+  }
+
+  bc.onmessage = (ev) => {
+    if (ev.data && ev.data.type === 'SYNC') {
+      state = loadState();
+      render();
+    }
+  };
+
+  function simpleHash(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i);
+    return String(h);
+  }
+
+  function genCode(len = 6) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function getDeviceSummary() {
+    const ua = navigator.userAgent;
+    const isMobile = /Android|iPhone|iPad|Mobile/i.test(ua);
+    const platform = navigator.platform || 'Noma’lum';
+    return `${isMobile ? 'Mobil' : 'Kompyuter'} (${platform}) — ${ua.slice(0, 55)}`;
+  }
+
+  function registerSuperAdmin() {
+    const name = document.getElementById('saName').value.trim();
+    const pass = document.getElementById('saPass').value;
+    if (!name || !pass) return alert('Ism va Parolni kiriting.');
+    state.superAdmin = {
+      name,
+      passwordHash: simpleHash(pass),
+      createdAt: new Date().toLocaleString('uz-UZ')
+    };
+    session = { role: 'super_admin', name };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    saveState();
+  }
+
+  function sendOtp() {
+    const channel = document.getElementById('otpChannel').value;
+    const gmail = document.getElementById('uGmail').value.trim();
+    if (channel === 'gmail' && !gmail.includes('@')) return alert('To‘g‘ri Gmail kiriting.');
+    generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+    otpVerified = false;
+    document.getElementById('joinPlatformBtn').disabled = true;
+    document.getElementById('otpHint').textContent =
+      channel === 'telegram'
+        ? `@FarruxCodeWorkbot (demo kod): ${generatedOtp}`
+        : `Gmail (${gmail}) demo kod: ${generatedOtp}`;
+  }
+
+  function verifyOtp() {
+    const val = document.getElementById('uOtpInput').value.trim();
+    if (!generatedOtp) return alert('Avval OTP kod yuboring.');
+    if (val !== generatedOtp) return alert('OTP kod noto‘g‘ri.');
+    otpVerified = true;
+    document.getElementById('otpHint').textContent = 'Kod tasdiqlandi ✓';
+    checkCanJoin();
+  }
+
+  function checkCanJoin() {
+    const username = document.getElementById('uUsername').value.trim();
+    const phone = document.getElementById('uPhone').value.trim();
+    const consent = document.getElementById('uConsent').checked;
+    document.getElementById('joinPlatformBtn').disabled = !(otpVerified && username && phone && consent);
+  }
+
+  ['uUsername', 'uPhone', 'uConsent'].forEach(id => {
+    document.getElementById(id).addEventListener('input', checkCanJoin);
+    document.getElementById(id).addEventListener('change', checkCanJoin);
+  });
+
+  function completeUserOnboarding() {
+    const username = document.getElementById('uUsername').value.trim();
+    const phone = document.getElementById('uPhone').value.trim();
+    const gmail = document.getElementById('uGmail').value.trim() || 'kiritilmagan';
+    const channel = document.getElementById('otpChannel').value;
+    const consent = document.getElementById('uConsent').checked;
+
+    const existing = state.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+    let userObj;
+    if (existing) {
+      existing.phone = phone;
+      existing.gmail = gmail;
+      existing.channel = channel;
+      existing.verified = true;
+      existing.consent = consent;
+      existing.device = getDeviceSummary();
+      existing.online = true;
+      existing.joinedAt = new Date().toLocaleString('uz-UZ');
+      userObj = existing;
+    } else {
+      userObj = {
+        id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        username,
+        phone,
+        gmail,
+        channel,
+        verified: true,
+        consent,
+        device: getDeviceSummary(),
+        online: true,
+        joinedAt: new Date().toLocaleString('uz-UZ'),
+        gps: null,
+        watchOnly: false,
+        notice: ''
+      };
+      state.users.push(userObj);
+    }
+
+    if (!state.groups[0].members.includes(userObj.id)) {
+      state.groups[0].members.push(userObj.id);
+    }
+
+    session = { role: 'user', userId: userObj.id, activeGroupId: state.groups[0].id };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    saveState();
+    startGpsTracking(userObj.id);
+  }
+
+  function startGpsTracking(userId) {
+    if (!('geolocation' in navigator)) return;
+    if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const u = state.users.find(item => item.id === userId);
+        if (!u || !u.consent) return;
+        u.gps = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          updatedAt: new Date().toLocaleTimeString('uz-UZ')
+        };
+        saveState();
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000 }
+    );
+  }
+
+  function logout() {
+    if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+    stopMedia();
+    if (session && session.role === 'user') {
+      const u = state.users.find(item => item.id === session.userId);
+      if (u) u.online = false;
+      saveState();
+    }
+    session = null;
+    sessionStorage.removeItem(SESSION_KEY);
+    render();
+  }
+
+  function getCurrentUser() {
+    if (!session || session.role !== 'user') return null;
+    return state.users.find(u => u.id === session.userId) || null;
+  }
+
+  function isWatchOnly() {
+    const u = getCurrentUser();
+    return Boolean(u && u.watchOnly);
+  }
+
+  function createGroup() {
+    if (isWatchOnly()) return alert('Siz faqat kuzatuvchi rejimidasiz.');
+    const name = document.getElementById('newGroupName').value.trim();
+    if (!name) return alert('Guruh nomini kiriting.');
+    const code = genCode(6);
+    const group = { id: 'g_' + Date.now(), name, code, members: [] };
+    if (session.role === 'user') group.members.push(session.userId);
+    state.groups.push(group);
+    state.groupMessages[group.id] = [];
+    session.activeGroupId = group.id;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    document.getElementById('newGroupName').value = '';
+    saveState();
+  }
+
+  function joinGroupByCode() {
+    if (isWatchOnly()) return alert('Siz faqat kuzatuvchi rejimidasiz.');
+    const code = document.getElementById('joinGroupCode').value.trim().toUpperCase();
+    const grp = state.groups.find(g => g.code === code);
+    if (!grp) return alert('Bunday kodli guruh topilmadi.');
+    if (session.role === 'user' && !grp.members.includes(session.userId)) {
+      grp.members.push(session.userId);
+    }
+    session.activeGroupId = grp.id;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    document.getElementById('joinGroupCode').value = '';
+    saveState();
+  }
+
+  function changeActiveGroup(groupId) {
+    if (!session) return;
+    session.activeGroupId = groupId;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    renderChats();
+    renderActiveGroupInfo();
+  }
+
+  function sendChat(type) {
+    if (isWatchOnly()) return alert('Siz faqat kuzatuvchi rejimidasiz, yozish mumkin emas.');
+    const sender = session.role === 'super_admin'
+      ? `Super Admin (${session.name})`
+      : (getCurrentUser()?.username || 'User');
+
+    if (type === 'public') {
+      const inp = document.getElementById('publicChatInput');
+      const text = inp.value.trim();
+      if (!text) return;
+      state.publicMessages.push({ sender, text, time: new Date().toLocaleTimeString('uz-UZ') });
+      inp.value = '';
+    } else {
+      const grp = state.groups.find(g => g.id === session.activeGroupId) || state.groups[0];
+      if (!grp) return;
+      const inp = document.getElementById('groupChatInput');
+      const text = inp.value.trim();
+      if (!text) return;
+      if (!state.groupMessages[grp.id]) state.groupMessages[grp.id] = [];
+      state.groupMessages[grp.id].push({ sender, text, time: new Date().toLocaleTimeString('uz-UZ') });
+      inp.value = '';
+    }
+    saveState();
+  }
+
+  function toggleWatchOnly(userId) {
+    const u = state.users.find(item => item.id === userId);
+    if (!u) return;
+    u.watchOnly = !u.watchOnly;
+    saveState();
+  }
+
+  function sendAdminMessage() {
+    const target = document.getElementById('adminTargetUser').value;
+    const text = document.getElementById('adminMsgInput').value.trim();
+    if (!text) return alert('Xabar matnini kiriting.');
+    if (target === 'ALL') {
+      state.users.forEach(u => { u.notice = text; });
+    } else {
+      const u = state.users.find(item => item.id === target);
+      if (u) u.notice = text;
+    }
+    document.getElementById('adminMsgInput').value = '';
+    saveState();
+    alert('Admin xabari yuborildi.');
+  }
+
+  async function startScreenShare() {
+    if (isWatchOnly()) return alert('Siz faqat kuzatuvchi rejimidasiz.');
+    try {
+      stopMedia();
+      mediaStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      document.getElementById('localPreview').srcObject = mediaStream;
+      document.getElementById('mediaStatus').textContent = 'Ekran jonli ulashilmoqda';
+      document.getElementById('btnRec').disabled = false;
+    } catch (err) {
+      document.getElementById('mediaStatus').textContent = 'Ekran ulashish rad etildi yoki ruxsat berilmadi.';
+    }
+  }
+
+  async function startCamera() {
+    if (isWatchOnly()) return alert('Siz faqat kuzatuvchi rejimidasiz.');
+    try {
+      stopMedia();
+      mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      document.getElementById('localPreview').srcObject = mediaStream;
+      document.getElementById('mediaStatus').textContent = 'Kamera va mikrofon yoqildi';
+      document.getElementById('btnRec').disabled = false;
+    } catch {
+      document.getElementById('mediaStatus').textContent = 'Kamera yoki mikrofonga ruxsat berilmadi.';
+    }
+  }
+
+  function toggleRecording() {
+    if (!mediaStream) return alert('Avval ekran yoki kamerani yoqing.');
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(mediaStream);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        document.getElementById('recordedDownloadArea').innerHTML =
+          `<a href="${url}" download="uzchat-yozuv.webm" class="badge badge-ok">Yozuvni yuklab olish (.webm)</a>`;
+      };
+      mediaRecorder.start();
+      document.getElementById('btnRec').textContent = 'Yozuvni to‘xtatish';
+      document.getElementById('mediaStatus').textContent = 'Yozib olinmoqda...';
+    } else {
+      mediaRecorder.stop();
+      document.getElementById('btnRec').textContent = 'Yozib olishni boshlash';
+      document.getElementById('mediaStatus').textContent = 'Yozuv tayyor';
+    }
+  }
+
+  function stopMedia() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      mediaStream = null;
+    }
+    document.getElementById('localPreview').srcObject = null;
+    document.getElementById('btnRec').disabled = true;
+    document.getElementById('btnRec').textContent = 'Yozib olishni boshlash';
+    document.getElementById('mediaStatus').textContent = 'Media o‘chirilgan';
+  }
+
+  function ensureMap() {
+    if (!map && document.getElementById('map')) {
+      map = L.map('map').setView([41.2995, 69.2401], 11);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+    }
+    if (map) {
+      setTimeout(() => map.invalidateSize(), 100);
+      Object.values(markers).forEach(m => map.removeLayer(m));
+      markers = {};
+      state.users.forEach(u => {
+        if (u.consent && u.gps) {
+          const marker = L.marker([u.gps.lat, u.gps.lng]).addTo(map);
+          marker.bindTooltip(u.username, { permanent: true, direction: 'top' });
+          marker.bindPopup(`<b>@${u.username}</b><br>Tel: ${u.phone}<br>GPS: ${u.gps.lat}, ${u.gps.lng}`);
+          markers[u.id] = marker;
+        }
+      });
+    }
+  }
+
+  function renderActiveGroupInfo() {
+    const grp = state.groups.find(g => g.id === session?.activeGroupId) || state.groups[0];
+    if (!grp) return;
+    document.getElementById('activeGroupInfo').innerHTML =
+      `Nomi: <b>${grp.name}</b> | Kod: <span class="badge badge-ok">${grp.code}</span> | A’zolar: <b>${grp.members.length}</b>`;
+    document.getElementById('groupChatTitle').textContent = `Guruh chati — ${grp.name} (${grp.code})`;
+  }
+
+  function renderChats() {
+    const pubBox = document.getElementById('publicChatBox');
+    pubBox.innerHTML = state.publicMessages.map(m =>
+      `<div class="msg"><div class="msg-head"><b>${m.sender}</b><span>${m.time}</span></div><div>${m.text}</div></div>`
+    ).join('') || '<div class="muted">Hali xabar yo‘q.</div>';
+
+    const grp = state.groups.find(g => g.id === session?.activeGroupId) || state.groups[0];
+    const gMsgs = (grp && state.groupMessages[grp.id]) || [];
+    const grpBox = document.getElementById('groupChatBox');
+    grpBox.innerHTML = gMsgs.map(m =>
+      `<div class="msg"><div class="msg-head"><b>${m.sender}</b><span>${m.time}</span></div><div>${m.text}</div></div>`
+    ).join('') || '<div class="muted">Guruhda hali xabar yo‘q.</div>';
+  }
+
+  function renderAdminPanel() {
+    const isSA = session?.role === 'super_admin';
+    document.getElementById('superAdminPanel').classList.toggle('hidden', !isSA);
+    if (!isSA) return;
+
+    document.getElementById('stTotal').textContent = state.users.length;
+    document.getElementById('stOnline').textContent = state.users.filter(u => u.online).length;
+    document.getElementById('stGps').textContent = state.users.filter(u => u.consent && u.gps).length;
+    document.getElementById('stBlocked').textContent = state.users.filter(u => u.watchOnly).length;
+    document.getElementById('stGroups').textContent = state.groups.length;
+
+    const onlineRows = state.users.filter(u => u.online).map(u => `
+      <tr>
+        <td><b>@${u.username}</b></td>
+        <td>${u.phone}</td>
+        <td>${u.gmail}</td>
+        <td>${u.device}</td>
+        <td>${u.consent && u.gps ? `<span class="badge badge-ok">Faol</span>` : `<span class="badge badge-warn">Yo‘q</span>`}</td>
+        <td>${u.watchOnly ? `<span class="badge badge-err">Faqat kuzatuvchi</span>` : `<span class="badge badge-ok">Faol</span>`}</td>
+        <td><button class="${u.watchOnly ? 'btn-success' : 'btn-danger'}" onclick="toggleWatchOnly('${u.id}')">${u.watchOnly ? 'Blokdan yechish' : 'Faqat kuzatuvchi'}</button></td>
+      </tr>
+    `).join('');
+    document.getElementById('onlineUsersBody').innerHTML = onlineRows || '<tr><td colspan="7" class="muted">Hozir onlayn user yo‘q.</td></tr>';
+
+    const allRows = state.users.map(u => `
+      <tr>
+        <td><b>@${u.username}</b></td>
+        <td>${u.phone}</td>
+        <td>${u.gmail}</td>
+        <td>${u.verified ? `${u.channel} ✓` : 'Yo‘q'}</td>
+        <td>${u.joinedAt}</td>
+        <td>${u.device}</td>
+        <td>${u.consent && u.gps ? `${u.gps.lat}, ${u.gps.lng}` : 'Ruxsat/GPS yo‘q'}</td>
+        <td>${u.watchOnly ? '<span class="badge badge-err">Faqat kuzatuvchi</span>' : '<span class="badge badge-ok">Oddiy</span>'}</td>
+        <td><button class="${u.watchOnly ? 'btn-success' : 'btn-danger'}" onclick="toggleWatchOnly('${u.id}')">${u.watchOnly ? 'Yechish' : 'Bloklash'}</button></td>
+      </tr>
+    `).join('');
+    document.getElementById('allUsersBody').innerHTML = allRows || '<tr><td colspan="9" class="muted">Foydalanuvchilar hali yo‘q.</td></tr>';
+
+    const sel = document.getElementById('adminTargetUser');
+    const prevVal = sel.value;
+    sel.innerHTML = `<option value="ALL">Barcha userlarga (Omaviy)</option>` +
+      state.users.map(u => `<option value="${u.id}">@${u.username} (${u.phone})</option>`).join('');
+    if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+
+    ensureMap();
+  }
+
+  function render() {
+    const hasSuperAdmin = Boolean(state.superAdmin);
+    document.getElementById('superAdminAuthCard').classList.toggle('hidden', hasSuperAdmin || Boolean(session));
+    document.getElementById('userOnboardingCard').classList.toggle('hidden', !hasSuperAdmin || Boolean(session));
+    document.getElementById('mainWorkspace').classList.toggle('hidden', !session);
+    document.getElementById('logoutBtn').classList.toggle('hidden', !session);
+
+    if (!session) {
+      document.getElementById('sessionInfo').textContent = hasSuperAdmin
+        ? 'Super Admin tayyor. Foydalanuvchilar tasdiqlash va rozilik bilan kiradi.'
+        : 'Birinchi kiruvchi Super Admin (faqat Ism + Parol) sifatida aniqlanadi.';
+      document.getElementById('roleBadge').textContent = 'Mehmon';
+      document.getElementById('roleBadge').className = 'badge badge-warn';
+      return;
+    }
+
+    if (session.role === 'super_admin') {
+      document.getElementById('sessionInfo').textContent = `Super Admin: ${session.name}`;
+      document.getElementById('roleBadge').textContent = 'SUPER ADMIN';
+      document.getElementById('roleBadge').className = 'badge badge-ok';
+      document.getElementById('watchOnlyBanner').classList.add('hidden');
+      document.getElementById('adminNoticeBox').classList.add('hidden');
+    } else {
+      const u = getCurrentUser();
+      if (!u) return logout();
+      document.getElementById('sessionInfo').textContent = `@${u.username} | ${u.phone} | ${u.gmail}`;
+      document.getElementById('roleBadge').textContent = u.watchOnly ? 'FAQAT KUZATUVCHI' : 'USER';
+      document.getElementById('roleBadge').className = u.watchOnly ? 'badge badge-err' : 'badge badge-ok';
+      document.getElementById('watchOnlyBanner').classList.toggle('hidden', !u.watchOnly);
+
+      if (u.notice) {
+        document.getElementById('adminNoticeBox').classList.remove('hidden');
+        document.getElementById('adminNoticeText').textContent = u.notice;
+      } else {
+        document.getElementById('adminNoticeBox').classList.add('hidden');
+      }
+
+      const disabled = Boolean(u.watchOnly);
+      ['createGroupBtn', 'sendPublicBtn', 'sendGroupBtn', 'btnScreen', 'btnCam'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = disabled;
+      });
+    }
+
+    const grpSel = document.getElementById('activeGroupSelect');
+    grpSel.innerHTML = state.groups.map(g => `<option value="${g.id}">${g.name} (${g.code})</option>`).join('');
+    if (session.activeGroupId && state.groups.some(g => g.id === session.activeGroupId)) {
+      grpSel.value = session.activeGroupId;
+    } else if (state.groups[0]) {
+      session.activeGroupId = state.groups[0].id;
+      grpSel.value = state.groups[0].id;
+    }
+
+    renderActiveGroupInfo();
+    renderChats();
+    renderAdminPanel();
+  }
+
+  render();
+</script>
+</body>
+</html>
