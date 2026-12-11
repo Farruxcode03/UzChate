@@ -1,26 +1,19 @@
 import os
 import random
-import string
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, session
-from flask_cors import CORS
-from dotenv import load_dotenv
 import requests
 
-load_dotenv()
+app = Flask(__name__, template_folder=".")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "uzchat_super_maxfiy_kalit_2026")
 
-app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "uzchat_dev_secret_key")
-CORS(app)
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
-
-# Agar Supabase ulanmagan bo'lsa, vaqtinchalik xotirada ishlaydi
 memory_db = {
     "super_admin": None,
-    "otp_codes": {},  # { target: code }
+    "otp_codes": {},
     "users": [],
     "groups": {
         "UZ8K4M": {"code": "UZ8K4M", "name": "Toshkent Jamoasi"},
@@ -41,7 +34,7 @@ def send_telegram_otp(chat_id: str, code: str) -> bool:
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": chat_id,
-        "text": f"🔐 UzChat tasdiqlash kodingiz: {code}\nKodni hech kimga bermang.",
+        "text": f"UzChat tasdiqlash kodingiz: {code}\nKodni hech kimga bermang.",
     }
     try:
         resp = requests.post(url, json=payload, timeout=8)
@@ -64,7 +57,6 @@ def health():
     })
 
 
-# 1. Super Admin birinchi kirish / tekshirish
 @app.route("/api/admin/auth", methods=["POST"])
 def admin_auth():
     data = request.get_json(force=True)
@@ -89,7 +81,6 @@ def admin_auth():
     return jsonify({"ok": False, "error": "Super Admin ismi yoki paroli noto‘g‘ri."}), 401
 
 
-# 2. OTP yuborish (@FarruxCodeWorkbot yoki Gmail simulyatsiya)
 @app.route("/api/otp/send", methods=["POST"])
 def send_otp():
     data = request.get_json(force=True)
@@ -110,12 +101,10 @@ def send_otp():
     return jsonify({
         "ok": True,
         "sent_via_telegram": sent_via_tg,
-        # Test rejimi uchun kodni qaytaramiz (productionda olib tashlanadi)
         "demo_code": None if sent_via_tg else code,
     })
 
 
-# 3. OTP tasdiqlash
 @app.route("/api/otp/verify", methods=["POST"])
 def verify_otp():
     data = request.get_json(force=True)
@@ -129,7 +118,6 @@ def verify_otp():
     return jsonify({"ok": False, "error": "Tasdiqlash kodi noto‘g‘ri."}), 400
 
 
-# 4. Guruh yaratish
 @app.route("/api/groups", methods=["POST"])
 def create_group():
     data = request.get_json(force=True)
